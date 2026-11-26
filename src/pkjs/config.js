@@ -4,6 +4,7 @@ module.exports = [
     type: 'section',
     items: [
       { type: 'heading', defaultValue: 'Weather' },
+      { type: 'toggle', messageKey: 'SHOW_WEATHER', label: 'Show weather', defaultValue: true },
       {
         type: 'select',
         messageKey: 'UNITS',

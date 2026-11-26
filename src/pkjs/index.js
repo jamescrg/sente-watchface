@@ -3,14 +3,24 @@ var Clay = require('@rebble/clay');
 var clayConfig = require('./config');
 var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
 
-// Temperature units chosen on the settings page; Fahrenheit until one is saved.
-function units() {
+// Choices saved by the settings page.
+function settings() {
   try {
-    var saved = JSON.parse(localStorage.getItem('clay-settings')) || {};
-    return saved.UNITS === 'celsius' ? 'celsius' : 'fahrenheit';
+    return JSON.parse(localStorage.getItem('clay-settings')) || {};
   } catch (e) {
-    return 'fahrenheit';
+    return {};
   }
+}
+
+// Fahrenheit until Celsius is chosen.
+function units() {
+  return settings().UNITS === 'celsius' ? 'celsius' : 'fahrenheit';
+}
+
+// Weather is shown unless it has been switched off.
+function weatherEnabled() {
+  var show = settings().SHOW_WEATHER;
+  return !(show === false || show === 0);
 }
 
 // WMO weather code -> icon index understood by the watch.
@@ -89,6 +99,7 @@ function savedLocation() {
 }
 
 function updateWeather() {
+  if (!weatherEnabled()) return;   // no location lookup or request when weather is off
   navigator.geolocation.getCurrentPosition(
     function (pos) {
       var loc = { lat: pos.coords.latitude, lon: pos.coords.longitude };
@@ -114,5 +125,7 @@ Pebble.addEventListener('showConfiguration', function () {
 Pebble.addEventListener('webviewclosed', function (e) {
   if (!e || !e.response) return;
   clay.getSettings(e.response);   // saves the choices on the phone
-  updateWeather();
+  Pebble.sendAppMessage({ SHOW_WEATHER: weatherEnabled() ? 1 : 0 }, updateWeather, function () {
+    console.log('Settings could not be sent to the watch');
+  });
 });

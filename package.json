@@ -1,7 +1,7 @@
 {
   "name": "spare",
   "author": "james",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "keywords": [
     "pebble-app"
   ],
@@ -36,7 +36,8 @@
       "SUNRISE",
       "SUNSET",
       "SUNRISE_NEXT",
-      "SUNSET_NEXT"
+      "SUNSET_NEXT",
+      "SHOW_WEATHER"
     ],
     "resources": {
       "media": [

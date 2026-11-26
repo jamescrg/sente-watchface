@@ -38,11 +38,15 @@
   #define Y_TIME    400
   #define Y_DATE    605
   #define Y_WEATHER 790
+  #define Y_TIME_ALONE 450   // time and date rows when weather is switched off
+  #define Y_DATE_ALONE 690
 #else
   #define Y_STATUS   85
   #define Y_TIME    329
   #define Y_DATE    595
   #define Y_WEATHER 805
+  #define Y_TIME_ALONE 430
+  #define Y_DATE_ALONE 715
 #endif
 
 // A font plus where its capital letters sit inside a text box.
@@ -63,7 +67,7 @@ typedef struct {
 #define COL_FOG    PBL_IF_COLOR_ELSE(GColorLightGray, GColorWhite)
 
 enum { COND_CLEAR, COND_PARTLY, COND_CLOUDY, COND_FOG, COND_RAIN, COND_SNOW, COND_THUNDER, COND_NONE };
-enum { PERSIST_TEMP = 1, PERSIST_COND, PERSIST_DAY, PERSIST_STAMP, PERSIST_SUN };
+enum { PERSIST_TEMP = 1, PERSIST_COND, PERSIST_DAY, PERSIST_STAMP, PERSIST_SUN, PERSIST_SHOW_WEATHER };
 
 #define WEATHER_INTERVAL_MIN 30
 #define WEATHER_RETRY_MIN 5
@@ -85,6 +89,7 @@ static int s_cond = COND_NONE;
 static bool s_is_day = true;
 static int32_t s_sun[4];   // sunrise, sunset today; sunrise, sunset tomorrow (epoch seconds, 0 = unknown)
 static time_t s_weather_stamp;
+static bool s_show_weather = true;
 
 // ---------------------------------------------------------------- helpers --
 
@@ -349,6 +354,11 @@ static void canvas_update(Layer *layer, GContext *ctx) {
   int inset = PBL_IF_ROUND_ELSE(w * 24 / 100, BIG ? 10 : 7);
   draw_status(ctx, inset, w - inset, Y(Y_STATUS));
 
+  if (!s_show_weather) {
+    draw_text(ctx, s_time_text, &s_time_face, w / 2, Y(Y_TIME_ALONE), 0, COL_TEXT);
+    draw_text(ctx, s_date_text, &s_date_face, w / 2, Y(Y_DATE_ALONE), 0, COL_TEXT);
+    return;
+  }
   draw_text(ctx, s_time_text, &s_time_face, w / 2, Y(Y_TIME), 0, COL_TEXT);
   draw_text(ctx, s_date_text, &s_date_face, w / 2, Y(Y_DATE), 0, COL_TEXT);
 
@@ -371,6 +381,7 @@ static void expire_weather(void) {
 }
 
 static void request_weather(void) {
+  if (!s_show_weather) return;
   DictionaryIterator *iter;
   if (app_message_outbox_begin(&iter) != APP_MSG_OK) return;
   dict_write_uint8(iter, MESSAGE_KEY_REQUEST, 1);
@@ -421,6 +432,12 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   Tuple *temp = dict_find(iter, MESSAGE_KEY_TEMPERATURE);
   Tuple *cond = dict_find(iter, MESSAGE_KEY_CONDITION);
   Tuple *day = dict_find(iter, MESSAGE_KEY_IS_DAY);
+  Tuple *show = dict_find(iter, MESSAGE_KEY_SHOW_WEATHER);
+  if (show) {
+    s_show_weather = show->value->int32 != 0;
+    persist_write_bool(PERSIST_SHOW_WEATHER, s_show_weather);
+    layer_mark_dirty(s_canvas);
+  }
   if (!temp || !cond) return;
   s_temp = temp->value->int32;
   s_cond = cond->value->int32;
@@ -479,6 +496,7 @@ static void window_unload(Window *window) {
 }
 
 static void init(void) {
+  if (persist_exists(PERSIST_SHOW_WEATHER)) s_show_weather = persist_read_bool(PERSIST_SHOW_WEATHER);
   if (persist_exists(PERSIST_STAMP)) {
     s_temp = persist_read_int(PERSIST_TEMP);
     s_cond = persist_read_int(PERSIST_COND);
