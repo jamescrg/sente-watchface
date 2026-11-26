@@ -1,4 +1,4 @@
-// Weather for Meridian, from Open-Meteo (no API key needed).
+// Weather for Spare, from Open-Meteo (no API key needed).
 var Clay = require('@rebble/clay');
 var clayConfig = require('./config');
 var clay = new Clay(clayConfig, null, { autoHandleEvents: false });

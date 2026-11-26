@@ -1,5 +1,5 @@
 {
-  "name": "meridian",
+  "name": "spare",
   "author": "james",
   "version": "1.0.0",
   "keywords": [
@@ -7,7 +7,7 @@
   ],
   "private": true,
   "pebble": {
-    "displayName": "Meridian",
+    "displayName": "Spare",
     "uuid": "37d581b1-bb0a-4601-b210-08c2c5d4a2b9",
     "sdkVersion": "3",
     "enableMultiJS": true,

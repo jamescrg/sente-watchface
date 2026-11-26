@@ -1,6 +1,6 @@
-# Meridian
+# Spare
 
-A clean Pebble watchface: status icons on top, large time, date, and current weather.
+Time, date, weather. A clean Pebble watchface with status icons on top.
 
 - **Top row:** Bluetooth link (red and struck through when disconnected), Quiet Time sign,
   charging bolt, battery.

@@ -1,5 +1,5 @@
 module.exports = [
-  { type: 'heading', defaultValue: 'Meridian' },
+  { type: 'heading', defaultValue: 'Spare' },
   {
     type: 'section',
     items: [
