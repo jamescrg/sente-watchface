@@ -1,7 +1,6 @@
-# Timely Modern
+# Meridian
 
-A Pebble watchface in the spirit of Timely, without the calendar: status icons on top,
-large time, date, and current weather.
+A clean Pebble watchface: status icons on top, large time, date, and current weather.
 
 - **Top row:** Bluetooth link (red and struck through when disconnected), Quiet Time sign,
   charging bolt, battery.
