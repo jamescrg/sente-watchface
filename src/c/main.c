@@ -343,6 +343,12 @@ static void draw_temperature(GContext *ctx, int right, int cy) {
 
 // ----------------------------------------------------------------- canvas --
 
+// The time font has a single weight, so embolden it by drawing it twice, one pixel apart.
+static void draw_time(GContext *ctx, int cx, int cy) {
+  draw_text(ctx, s_time_text, &s_time_face, cx, cy, 0, COL_TEXT);
+  draw_text(ctx, s_time_text, &s_time_face, cx + 1, cy, 0, COL_TEXT);
+}
+
 static void canvas_update(Layer *layer, GContext *ctx) {
   // Lay out within whatever Timeline Quick View leaves visible.
   GRect b = layer_get_unobstructed_bounds(layer);
@@ -355,11 +361,11 @@ static void canvas_update(Layer *layer, GContext *ctx) {
   draw_status(ctx, inset, w - inset, Y(Y_STATUS));
 
   if (!s_show_weather) {
-    draw_text(ctx, s_time_text, &s_time_face, w / 2, Y(Y_TIME_ALONE), 0, COL_TEXT);
+    draw_time(ctx, w / 2, Y(Y_TIME_ALONE));
     draw_text(ctx, s_date_text, &s_date_face, w / 2, Y(Y_DATE_ALONE), 0, COL_TEXT);
     return;
   }
-  draw_text(ctx, s_time_text, &s_time_face, w / 2, Y(Y_TIME), 0, COL_TEXT);
+  draw_time(ctx, w / 2, Y(Y_TIME));
   draw_text(ctx, s_date_text, &s_date_face, w / 2, Y(Y_DATE), 0, COL_TEXT);
 
   // Weather sits under the date as one centred unit: icon, then temperature.
