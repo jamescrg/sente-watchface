@@ -6,16 +6,16 @@
   #define TIME_FONT_RES RESOURCE_ID_FONT_TIME_60
   #define TEMP_FONT_RES RESOURCE_ID_FONT_TEMP_35
   #define TIME_SIZE 60
-  #define DATE_FONT_RES RESOURCE_ID_FONT_DATE_27
-  #define DATE_SIZE 27
+  #define DATE_FONT_RES RESOURCE_ID_FONT_DATE_30
+  #define DATE_SIZE 30
   #define TEMP_SIZE 35
   #define BIG 1
 #elif defined(PBL_PLATFORM_GABBRO)
   #define TIME_FONT_RES RESOURCE_ID_FONT_TIME_76
   #define TEMP_FONT_RES RESOURCE_ID_FONT_TEMP_40
   #define TIME_SIZE 76
-  #define DATE_FONT_RES RESOURCE_ID_FONT_DATE_32
-  #define DATE_SIZE 32
+  #define DATE_FONT_RES RESOURCE_ID_FONT_DATE_36
+  #define DATE_SIZE 36
   #define TEMP_SIZE 40
   #define BIG 1
 #elif defined(PBL_PLATFORM_CHALK)
@@ -57,9 +57,17 @@ typedef struct {
 } Face;
 
 // Extra space either side of the colon in the time.
-#define TIME_COLON_GAP (TIME_SIZE / 15)
-// Extra space between neighbouring digits of the time.
+#define TIME_COLON_GAP (TIME_SIZE / 15 + 2)
+// The font's colon sits on the baseline; raise it to the middle of the digits' height.
+#define TIME_COLON_RISE ((TIME_SIZE * 9 + 50) / 100 - 1)
+
+// Extra space between the letters of the date.
+#define DATE_TRACKING PBL_IF_ROUND_ELSE(BIG ? 4 : 2, 3)
+
+// Extra space between neighbouring digits of the time. A 1 carries its own space on its
+// right, so pairs that start with any other digit get a little more to match.
 #define TIME_TRACKING (TIME_SIZE / 30)
+#define TIME_TRACKING_TIGHT_PAIR (TIME_SIZE / 14)
 
 #define COL_TEXT   GColorWhite
 #define COL_DIM    PBL_IF_COLOR_ELSE(GColorLightGray, GColorWhite)
@@ -84,8 +92,7 @@ static Layer *s_canvas;
 static Face s_time_face, s_temp_face, s_date_face;
 
 static char s_time_text[8];
-static char s_date_text[32];    // Saturday, Nov 28
-static char s_date_short[32];   // Sat, Nov 28
+static char s_date_text[32];
 static bool s_connected;
 static bool s_quiet;
 static BatteryChargeState s_battery;
@@ -349,12 +356,18 @@ static void draw_temperature(GContext *ctx, int right, int cy) {
 
 // ----------------------------------------------------------------- canvas --
 
+// Extra space to leave after the digit at p, before the one that follows it.
+static int time_tracking(const char *p) {
+  if (!p[1]) return 0;
+  return TIME_TRACKING + (*p == '1' ? 0 : TIME_TRACKING_TIGHT_PAIR);
+}
+
 // Width of a run of time digits, with the extra tracking between them.
 static int time_part_width(const char *text) {
   int w = 0;
   for (const char *p = text; *p; p++) {
     char one[2] = { *p, 0 };
-    w += text_width(one, s_time_face.font) + (p[1] ? TIME_TRACKING : 0);
+    w += text_width(one, s_time_face.font) + time_tracking(p);
   }
   return w;
 }
@@ -366,7 +379,7 @@ static void draw_time_part(GContext *ctx, const char *text, int x, int cy) {
     char one[2] = { *p, 0 };
     draw_text(ctx, one, &s_time_face, x, cy, -1, COL_TEXT);
     draw_text(ctx, one, &s_time_face, x + 1, cy, -1, COL_TEXT);
-    x += text_width(one, s_time_face.font) + TIME_TRACKING;
+    x += text_width(one, s_time_face.font) + time_tracking(p);
   }
 }
 
@@ -386,15 +399,24 @@ static void draw_time(GContext *ctx, int cx, int cy) {
   int x = cx - total / 2;
   draw_time_part(ctx, hours, x, cy);
   x += hours_w + gap;
-  draw_time_part(ctx, ":", x, cy);
+  draw_time_part(ctx, ":", x, cy - TIME_COLON_RISE);
   x += colon_w + gap;
   draw_time_part(ctx, minutes, x, cy);
 }
 
-// The date with the weekday in full, or abbreviated where that would not fit.
-static void draw_date(GContext *ctx, int cx, int cy, int max_w) {
-  const char *text = text_width(s_date_text, s_date_face.font) <= max_w ? s_date_text : s_date_short;
-  draw_text(ctx, text, &s_date_face, cx, cy, 0, COL_TEXT);
+// The date in capitals, letter-spaced so the line spans more of the screen, centred on cx.
+static void draw_date(GContext *ctx, int cx, int cy) {
+  int total = 0;
+  for (const char *p = s_date_text; *p; p++) {
+    char one[2] = { *p, 0 };
+    total += text_width(one, s_date_face.font) + (p[1] ? DATE_TRACKING : 0);
+  }
+  int x = cx - total / 2;
+  for (const char *p = s_date_text; *p; p++) {
+    char one[2] = { *p, 0 };
+    draw_text(ctx, one, &s_date_face, x, cy, -1, COL_TEXT);
+    x += text_width(one, s_date_face.font) + DATE_TRACKING;
+  }
 }
 
 static void canvas_update(Layer *layer, GContext *ctx) {
@@ -407,15 +429,14 @@ static void canvas_update(Layer *layer, GContext *ctx) {
 
   int inset = PBL_IF_ROUND_ELSE(w * 24 / 100, BIG ? 10 : 7);
   draw_status(ctx, inset, w - inset, Y(Y_STATUS));
-  int date_w = PBL_IF_ROUND_ELSE(w * 86 / 100, w - 8);   // room for the date line
 
   if (!s_show_weather) {
     draw_time(ctx, w / 2, Y(Y_TIME_ALONE));
-    draw_date(ctx, w / 2, Y(Y_DATE_ALONE), date_w);
+    draw_date(ctx, w / 2, Y(Y_DATE_ALONE));
     return;
   }
   draw_time(ctx, w / 2, Y(Y_TIME));
-  draw_date(ctx, w / 2, Y(Y_DATE), date_w);
+  draw_date(ctx, w / 2, Y(Y_DATE));
 
   // Weather sits under the date as one centred unit: icon, then temperature.
   int icon = TEMP_SIZE * 13 / 10;
@@ -448,12 +469,13 @@ static void update_time(struct tm *t) {
   if (!clock_is_24h_style() && s_time_text[0] == '0') {
     memmove(s_time_text, s_time_text + 1, strlen(s_time_text));
   }
-  // "Thursday, Nov 26" -- day number appended by hand so single digits get no padding
-  char prefix[20];
-  strftime(prefix, sizeof(prefix), "%A, %b", t);
+  // "THU NOV 26" -- day number appended by hand so single digits get no padding
+  char prefix[16];
+  strftime(prefix, sizeof(prefix), "%a %b", t);
   snprintf(s_date_text, sizeof(s_date_text), "%s %d", prefix, t->tm_mday);
-  strftime(prefix, sizeof(prefix), "%a, %b", t);
-  snprintf(s_date_short, sizeof(s_date_short), "%s %d", prefix, t->tm_mday);
+  for (char *p = s_date_text; *p; p++) {
+    if (*p >= 'a' && *p <= 'z') *p -= 'a' - 'A';
+  }
   s_quiet = quiet_time_is_active();   // no change event exists, so poll once a minute
   expire_weather();
   layer_mark_dirty(s_canvas);
@@ -530,11 +552,8 @@ static void window_load(Window *window) {
   #if BIG
   // Barlow Condensed SemiBold: capitals are 70% of the em tall and start 30% down the box.
   s_date_face = (Face){ fonts_load_custom_font(resource_get_handle(DATE_FONT_RES)), DATE_SIZE * 30 / 100, DATE_SIZE * 70 / 100 };
-  #elif defined(PBL_ROUND)
-  s_date_face = (Face){ fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD), 10, 14 };
   #else
-  // The 144-pixel screens are too narrow for "Wednesday, May 20" at the larger size.
-  s_date_face = (Face){ fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), 7, 11 };
+  s_date_face = (Face){ fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD), 10, 14 };
   #endif
 
   Layer *root = window_get_root_layer(window);
