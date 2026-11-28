@@ -6,16 +6,16 @@
   #define TIME_FONT_RES RESOURCE_ID_FONT_TIME_60
   #define TEMP_FONT_RES RESOURCE_ID_FONT_TEMP_35
   #define TIME_SIZE 60
-  #define DATE_FONT_RES RESOURCE_ID_FONT_DATE_30
-  #define DATE_SIZE 30
+  #define DATE_FONT_RES RESOURCE_ID_FONT_DATE_27
+  #define DATE_SIZE 27
   #define TEMP_SIZE 35
   #define BIG 1
 #elif defined(PBL_PLATFORM_GABBRO)
   #define TIME_FONT_RES RESOURCE_ID_FONT_TIME_76
   #define TEMP_FONT_RES RESOURCE_ID_FONT_TEMP_40
   #define TIME_SIZE 76
-  #define DATE_FONT_RES RESOURCE_ID_FONT_DATE_36
-  #define DATE_SIZE 36
+  #define DATE_FONT_RES RESOURCE_ID_FONT_DATE_32
+  #define DATE_SIZE 32
   #define TEMP_SIZE 40
   #define BIG 1
 #elif defined(PBL_PLATFORM_CHALK)
@@ -35,16 +35,16 @@
 // Vertical centres of each row, in thousandths of the screen height.
 #if defined(PBL_ROUND)
   #define Y_STATUS  160
-  #define Y_TIME    400
-  #define Y_DATE    605
-  #define Y_WEATHER 790
+  #define Y_TIME    393
+  #define Y_DATE    598
+  #define Y_WEATHER 812
   #define Y_TIME_ALONE 450   // time and date rows when weather is switched off
   #define Y_DATE_ALONE 690
 #else
   #define Y_STATUS   85
-  #define Y_TIME    329
-  #define Y_DATE    595
-  #define Y_WEATHER 805
+  #define Y_TIME    321
+  #define Y_DATE    580
+  #define Y_WEATHER 829
   #define Y_TIME_ALONE 430
   #define Y_DATE_ALONE 715
 #endif
@@ -55,6 +55,11 @@ typedef struct {
   int16_t top;   // box top -> top of capitals
   int16_t cap;   // height of capitals
 } Face;
+
+// Extra space either side of the colon in the time.
+#define TIME_COLON_GAP (TIME_SIZE / 15)
+// Extra space between neighbouring digits of the time.
+#define TIME_TRACKING (TIME_SIZE / 30)
 
 #define COL_TEXT   GColorWhite
 #define COL_DIM    PBL_IF_COLOR_ELSE(GColorLightGray, GColorWhite)
@@ -79,7 +84,8 @@ static Layer *s_canvas;
 static Face s_time_face, s_temp_face, s_date_face;
 
 static char s_time_text[8];
-static char s_date_text[32];
+static char s_date_text[32];    // Saturday, Nov 28
+static char s_date_short[32];   // Sat, Nov 28
 static bool s_connected;
 static bool s_quiet;
 static BatteryChargeState s_battery;
@@ -343,10 +349,52 @@ static void draw_temperature(GContext *ctx, int right, int cy) {
 
 // ----------------------------------------------------------------- canvas --
 
-// The time font has a single weight, so embolden it by drawing it twice, one pixel apart.
+// Width of a run of time digits, with the extra tracking between them.
+static int time_part_width(const char *text) {
+  int w = 0;
+  for (const char *p = text; *p; p++) {
+    char one[2] = { *p, 0 };
+    w += text_width(one, s_time_face.font) + (p[1] ? TIME_TRACKING : 0);
+  }
+  return w;
+}
+
+// Draws a run of time digits from x, one at a time so they can be spaced out a little. The
+// time font has a single weight, so each is emboldened by drawing it twice, one pixel apart.
+static void draw_time_part(GContext *ctx, const char *text, int x, int cy) {
+  for (const char *p = text; *p; p++) {
+    char one[2] = { *p, 0 };
+    draw_text(ctx, one, &s_time_face, x, cy, -1, COL_TEXT);
+    draw_text(ctx, one, &s_time_face, x + 1, cy, -1, COL_TEXT);
+    x += text_width(one, s_time_face.font) + TIME_TRACKING;
+  }
+}
+
+// Hours, colon and minutes are drawn separately so the colon can have some air either side.
 static void draw_time(GContext *ctx, int cx, int cy) {
-  draw_text(ctx, s_time_text, &s_time_face, cx, cy, 0, COL_TEXT);
-  draw_text(ctx, s_time_text, &s_time_face, cx + 1, cy, 0, COL_TEXT);
+  char hours[4] = "";
+  const char *colon = strchr(s_time_text, ':');
+  if (!colon) {
+    draw_time_part(ctx, s_time_text, cx - time_part_width(s_time_text) / 2, cy);
+    return;
+  }
+  memcpy(hours, s_time_text, colon - s_time_text);
+  const char *minutes = colon + 1;
+  int gap = TIME_COLON_GAP;
+  int hours_w = time_part_width(hours), colon_w = text_width(":", s_time_face.font);
+  int total = hours_w + gap + colon_w + gap + time_part_width(minutes) + 1;
+  int x = cx - total / 2;
+  draw_time_part(ctx, hours, x, cy);
+  x += hours_w + gap;
+  draw_time_part(ctx, ":", x, cy);
+  x += colon_w + gap;
+  draw_time_part(ctx, minutes, x, cy);
+}
+
+// The date with the weekday in full, or abbreviated where that would not fit.
+static void draw_date(GContext *ctx, int cx, int cy, int max_w) {
+  const char *text = text_width(s_date_text, s_date_face.font) <= max_w ? s_date_text : s_date_short;
+  draw_text(ctx, text, &s_date_face, cx, cy, 0, COL_TEXT);
 }
 
 static void canvas_update(Layer *layer, GContext *ctx) {
@@ -359,14 +407,15 @@ static void canvas_update(Layer *layer, GContext *ctx) {
 
   int inset = PBL_IF_ROUND_ELSE(w * 24 / 100, BIG ? 10 : 7);
   draw_status(ctx, inset, w - inset, Y(Y_STATUS));
+  int date_w = PBL_IF_ROUND_ELSE(w * 86 / 100, w - 8);   // room for the date line
 
   if (!s_show_weather) {
     draw_time(ctx, w / 2, Y(Y_TIME_ALONE));
-    draw_text(ctx, s_date_text, &s_date_face, w / 2, Y(Y_DATE_ALONE), 0, COL_TEXT);
+    draw_date(ctx, w / 2, Y(Y_DATE_ALONE), date_w);
     return;
   }
   draw_time(ctx, w / 2, Y(Y_TIME));
-  draw_text(ctx, s_date_text, &s_date_face, w / 2, Y(Y_DATE), 0, COL_TEXT);
+  draw_date(ctx, w / 2, Y(Y_DATE), date_w);
 
   // Weather sits under the date as one centred unit: icon, then temperature.
   int icon = TEMP_SIZE * 13 / 10;
@@ -399,10 +448,12 @@ static void update_time(struct tm *t) {
   if (!clock_is_24h_style() && s_time_text[0] == '0') {
     memmove(s_time_text, s_time_text + 1, strlen(s_time_text));
   }
-  // "Thu, Nov 26" -- day number appended by hand so single digits get no padding
-  char prefix[16];
-  strftime(prefix, sizeof(prefix), "%a, %b", t);
+  // "Thursday, Nov 26" -- day number appended by hand so single digits get no padding
+  char prefix[20];
+  strftime(prefix, sizeof(prefix), "%A, %b", t);
   snprintf(s_date_text, sizeof(s_date_text), "%s %d", prefix, t->tm_mday);
+  strftime(prefix, sizeof(prefix), "%a, %b", t);
+  snprintf(s_date_short, sizeof(s_date_short), "%s %d", prefix, t->tm_mday);
   s_quiet = quiet_time_is_active();   // no change event exists, so poll once a minute
   expire_weather();
   layer_mark_dirty(s_canvas);
@@ -479,8 +530,11 @@ static void window_load(Window *window) {
   #if BIG
   // Barlow Condensed SemiBold: capitals are 70% of the em tall and start 30% down the box.
   s_date_face = (Face){ fonts_load_custom_font(resource_get_handle(DATE_FONT_RES)), DATE_SIZE * 30 / 100, DATE_SIZE * 70 / 100 };
-  #else
+  #elif defined(PBL_ROUND)
   s_date_face = (Face){ fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD), 10, 14 };
+  #else
+  // The 144-pixel screens are too narrow for "Wednesday, May 20" at the larger size.
+  s_date_face = (Face){ fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), 7, 11 };
   #endif
 
   Layer *root = window_get_root_layer(window);

@@ -1,7 +1,7 @@
 {
   "name": "spare",
   "author": "james",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "keywords": [
     "pebble-app"
   ],
@@ -121,7 +121,7 @@
         },
         {
           "type": "font",
-          "name": "FONT_DATE_30",
+          "name": "FONT_DATE_27",
           "file": "fonts/BarlowCondensed-SemiBold.ttf",
           "characterRegex": "[A-Za-z0-9, ]",
           "targetPlatforms": [
@@ -130,7 +130,7 @@
         },
         {
           "type": "font",
-          "name": "FONT_DATE_36",
+          "name": "FONT_DATE_32",
           "file": "fonts/BarlowCondensed-SemiBold.ttf",
           "characterRegex": "[A-Za-z0-9, ]",
           "targetPlatforms": [
