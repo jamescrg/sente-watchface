@@ -1,6 +1,8 @@
-# Spare
+# Sente
 
 Time, date, weather. A clean Pebble watchface with status icons on top.
+
+Named for *sente*, the initiative in the game of Go: the move that keeps you a step ahead.
 
 - **Top row:** Bluetooth link (red and struck through when disconnected), Quiet Time sign,
   charging bolt, battery.

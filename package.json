@@ -1,13 +1,13 @@
 {
-  "name": "spare",
+  "name": "sente",
   "author": "james",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "keywords": [
     "pebble-app"
   ],
   "private": true,
   "pebble": {
-    "displayName": "Spare",
+    "displayName": "Sente",
     "uuid": "37d581b1-bb0a-4601-b210-08c2c5d4a2b9",
     "sdkVersion": "3",
     "enableMultiJS": true,
