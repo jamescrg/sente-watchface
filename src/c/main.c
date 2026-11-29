@@ -32,22 +32,23 @@
   #define BIG 0
 #endif
 
-// Vertical centres of each row, in thousandths of the screen height.
+// Vertical centres of each row, in thousandths of the screen height. Each layout comes in two
+// forms: the usual one, and one that makes room for the alert line along the bottom.
+typedef struct { int16_t time, date, weather, alerts; } Rows;
 #if defined(PBL_ROUND)
-  #define Y_STATUS  160
-  #define Y_TIME    393
-  #define Y_DATE    598
-  #define Y_WEATHER 812
-  #define Y_TIME_ALONE 450   // time and date rows when weather is switched off
-  #define Y_DATE_ALONE 690
+static const Rows ROWS_WEATHER       = { 500, 270, 770, 0 };
+static const Rows ROWS_WEATHER_ALERT = { 430, 215, 690, 860 };
+static const Rows ROWS_PLAIN         = { 560, 300, 0, 0 };     // weather switched off
+static const Rows ROWS_PLAIN_ALERT   = { 500, 260, 0, 830 };
 #else
-  #define Y_STATUS   85
-  #define Y_TIME    321
-  #define Y_DATE    580
-  #define Y_WEATHER 829
-  #define Y_TIME_ALONE 430
-  #define Y_DATE_ALONE 715
+static const Rows ROWS_WEATHER       = { 465, 150, 816, 0 };
+static const Rows ROWS_WEATHER_ALERT = { 358, 112, 650, 885 };
+static const Rows ROWS_PLAIN         = { 610, 322, 0, 0 };
+static const Rows ROWS_PLAIN_ALERT   = { 540, 250, 0, 885 };
 #endif
+
+// The battery joins the alert line below this percentage, and whenever it is on charge.
+#define BATTERY_LOW 25
 
 // A font plus where its capital letters sit inside a text box.
 typedef struct {
@@ -245,67 +246,108 @@ static void draw_weather_icon(GContext *ctx, int cx, int cy, int s) {
   #undef P
 }
 
-// ----------------------------------------------------------------- status --
+// ----------------------------------------------------------------- alerts --
 
-static void draw_status(GContext *ctx, int left, int right, int cy) {
-  int sw = 2;
-  int half = BIG ? 10 : 8;   // half the height of the Bluetooth rune
-  int arm = BIG ? 7 : 5;     // how far its arrowheads reach sideways
+// Nothing is shown about the phone link, Quiet Time or the battery while all is well. When
+// something needs attention its icon appears in a line along the bottom of the screen.
 
-  // Bluetooth rune; red with a slash through it when the phone is out of reach
-  GColor bt_col = s_connected ? COL_DIM : COL_ALERT;
-  int bx = left + arm;
-  stroke(ctx, bt_col, sw);
+#define ALERT_SW 2
+#define BT_HALF (BIG ? 12 : 10)   // half the height of the Bluetooth rune
+#define BT_ARM (BIG ? 8 : 6)      // how far its arrowheads reach sideways
+#define BATTERY_W (BIG ? 40 : 30)
+#define BATTERY_H (BIG ? 20 : 15)
+#define BATTERY_NIB (BIG ? 3 : 2)
+#define BOLT_UNIT (BIG ? 3 : 2)
+#define ALERT_GAP (BIG ? 14 : 10)
+
+static bool battery_alert(void) {
+  return s_battery.charge_percent < BATTERY_LOW || s_battery.is_charging || s_battery.is_plugged;
+}
+
+static bool any_alert(void) {
+  return !s_connected || s_quiet || battery_alert();
+}
+
+// Bluetooth rune, struck through: the phone is out of reach. Drawn from x; returns its width.
+static int draw_no_phone(GContext *ctx, int x, int cy) {
+  int half = BT_HALF, arm = BT_ARM;
+  int bx = x + arm + 2;
+  stroke(ctx, COL_ALERT, ALERT_SW);
   graphics_draw_line(ctx, GPoint(bx, cy - half), GPoint(bx, cy + half));
   graphics_draw_line(ctx, GPoint(bx, cy - half), GPoint(bx + arm, cy - half + arm));
   graphics_draw_line(ctx, GPoint(bx + arm, cy - half + arm), GPoint(bx - arm, cy + half - arm));
   graphics_draw_line(ctx, GPoint(bx, cy + half), GPoint(bx + arm, cy + half - arm));
   graphics_draw_line(ctx, GPoint(bx + arm, cy + half - arm), GPoint(bx - arm, cy - half + arm));
-  if (!s_connected) {
-    stroke(ctx, GColorBlack, sw + 4);
-    graphics_draw_line(ctx, GPoint(bx - arm - 2, cy + half), GPoint(bx + arm + 2, cy - half));
-    stroke(ctx, bt_col, sw);
-    graphics_draw_line(ctx, GPoint(bx - arm - 2, cy + half), GPoint(bx + arm + 2, cy - half));
-  }
+  stroke(ctx, GColorBlack, ALERT_SW + 4);
+  graphics_draw_line(ctx, GPoint(bx - arm - 2, cy + half), GPoint(bx + arm + 2, cy - half));
+  stroke(ctx, COL_ALERT, ALERT_SW);
+  graphics_draw_line(ctx, GPoint(bx - arm - 2, cy + half), GPoint(bx + arm + 2, cy - half));
+  return 2 * arm + 5;
+}
 
-  // Quiet Time: a do-not-disturb sign beside the Bluetooth rune
-  if (s_quiet) {
-    int r = half - 1;
-    GPoint c = GPoint(left + 2 * arm + arm + 2 + r, cy);
-    stroke(ctx, COL_DIM, sw);
-    graphics_draw_circle(ctx, c, r);
-    graphics_draw_line(ctx, GPoint(c.x - r / 2, cy), GPoint(c.x + r / 2, cy));
-  }
+// Quiet Time: a do-not-disturb sign.
+static int draw_quiet(GContext *ctx, int x, int cy) {
+  int r = BT_HALF - 1;
+  GPoint c = GPoint(x + r + 1, cy);
+  stroke(ctx, COL_DIM, ALERT_SW);
+  graphics_draw_circle(ctx, c, r);
+  graphics_draw_line(ctx, GPoint(c.x - r / 2, cy), GPoint(c.x + r / 2, cy));
+  return 2 * r + 3;
+}
 
-  // Battery icon, with a bolt beside it while charging
-  int bw = BIG ? 34 : 26, bh = BIG ? 17 : 13, nib = BIG ? 3 : 2;
-  int u = BIG ? 3 : 2;   // unit for the charging bolt
-  int ix = right - nib - bw, iy = cy - bh / 2;
+static int battery_width(void) {
+  bool charging = s_battery.is_charging || s_battery.is_plugged;
+  return (charging ? 5 * BOLT_UNIT + 2 : 0) + BATTERY_W + BATTERY_NIB;
+}
+
+// Battery, with a bolt beside it while charging.
+static int draw_battery(GContext *ctx, int x, int cy) {
+  int sw = ALERT_SW, bw = BATTERY_W, bh = BATTERY_H, nib = BATTERY_NIB, u = BOLT_UNIT;
+  bool charging = s_battery.is_charging || s_battery.is_plugged;
   int pct = s_battery.charge_percent;
-  GColor fill = PBL_IF_COLOR_ELSE(pct > 50 ? GColorGreen : pct > 20 ? GColorChromeYellow : GColorSunsetOrange,
-                                  GColorWhite);
-  graphics_context_set_fill_color(ctx, COL_DIM);
-  graphics_fill_rect(ctx, GRect(ix, iy, bw, bh), 3, GCornersAll);
-  graphics_fill_rect(ctx, GRect(ix + bw, cy - bh / 6, nib, bh / 3 + 1), 0, GCornerNone);
-  graphics_context_set_fill_color(ctx, GColorBlack);
-  graphics_fill_rect(ctx, GRect(ix + sw, iy + sw, bw - 2 * sw, bh - 2 * sw), 1, GCornersAll);
-  int pad = sw + 2;
-  int inner = (bw - 2 * pad) * pct / 100;
-  if (inner < 2 && pct > 0) inner = 2;
-  graphics_context_set_fill_color(ctx, fill);
-  graphics_fill_rect(ctx, GRect(ix + pad, iy + pad, inner, bh - 2 * pad), 0, GCornerNone);
+  int left = x;
 
-  if (s_battery.is_charging || s_battery.is_plugged) {
-    int x = ix - 3 * u;
+  if (charging) {
     GPoint pts[] = {
       {u, -3 * u}, {-2 * u, u / 2}, {0, u / 2}, {-u, 3 * u}, {2 * u, -u / 2}, {0, -u / 2},
     };
-    GPath bolt = { .num_points = ARRAY_LENGTH(pts), .points = pts, .rotation = 0, .offset = GPoint(x, cy) };
+    GPath bolt = { .num_points = ARRAY_LENGTH(pts), .points = pts, .rotation = 0, .offset = GPoint(x + 2 * u, cy) };
     graphics_context_set_fill_color(ctx, COL_SUN);
     gpath_draw_filled(ctx, &bolt);
     stroke(ctx, COL_SUN, 1);
     gpath_draw_outline(ctx, &bolt);
+    x += 5 * u + 2;
   }
+
+  int iy = cy - bh / 2;
+  GColor fill = PBL_IF_COLOR_ELSE(pct > 50 ? GColorGreen : pct >= BATTERY_LOW ? GColorChromeYellow : GColorSunsetOrange,
+                                  GColorWhite);
+  // the case itself turns red when the battery is low and not being charged
+  graphics_context_set_fill_color(ctx, charging || pct >= BATTERY_LOW ? COL_DIM : COL_ALERT);
+  graphics_fill_rect(ctx, GRect(x, iy, bw, bh), 3, GCornersAll);
+  graphics_fill_rect(ctx, GRect(x + bw, cy - bh / 6, nib, bh / 3 + 1), 0, GCornerNone);
+  graphics_context_set_fill_color(ctx, GColorBlack);
+  graphics_fill_rect(ctx, GRect(x + sw, iy + sw, bw - 2 * sw, bh - 2 * sw), 1, GCornersAll);
+  int pad = sw + 2;
+  int inner = (bw - 2 * pad) * pct / 100;
+  if (inner < 2 && pct > 0) inner = 2;
+  graphics_context_set_fill_color(ctx, fill);
+  graphics_fill_rect(ctx, GRect(x + pad, iy + pad, inner, bh - 2 * pad), 0, GCornerNone);
+  return x + bw + nib - left;
+}
+
+// Draws whichever alerts are active as one group centred on cx.
+static void draw_alerts(GContext *ctx, int cx, int cy) {
+  int total = 0, count = 0;
+  if (!s_connected) { total += 2 * BT_ARM + 5; count++; }
+  if (s_quiet) { total += 2 * (BT_HALF - 1) + 3; count++; }
+  if (battery_alert()) { total += battery_width(); count++; }
+  if (!count) return;
+  total += (count - 1) * ALERT_GAP;
+  int x = cx - total / 2;
+  if (!s_connected) x += draw_no_phone(ctx, x, cy) + ALERT_GAP;
+  if (s_quiet) x += draw_quiet(ctx, x, cy) + ALERT_GAP;
+  if (battery_alert()) draw_battery(ctx, x, cy);
 }
 
 // ------------------------------------------------------------ temperature --
@@ -427,24 +469,21 @@ static void canvas_update(Layer *layer, GContext *ctx) {
 
   graphics_context_set_antialiased(ctx, true);
 
-  int inset = PBL_IF_ROUND_ELSE(w * 24 / 100, BIG ? 10 : 7);
-  draw_status(ctx, inset, w - inset, Y(Y_STATUS));
-
-  if (!s_show_weather) {
-    draw_time(ctx, w / 2, Y(Y_TIME_ALONE));
-    draw_date(ctx, w / 2, Y(Y_DATE_ALONE));
-    return;
-  }
-  draw_time(ctx, w / 2, Y(Y_TIME));
-  draw_date(ctx, w / 2, Y(Y_DATE));
+  bool alert = any_alert();
+  const Rows *rows = s_show_weather ? (alert ? &ROWS_WEATHER_ALERT : &ROWS_WEATHER)
+                                    : (alert ? &ROWS_PLAIN_ALERT : &ROWS_PLAIN);
+  draw_time(ctx, w / 2, Y(rows->time));
+  draw_date(ctx, w / 2, Y(rows->date));
+  if (alert) draw_alerts(ctx, w / 2, Y(rows->alerts));
+  if (!s_show_weather) return;
 
   // Weather sits under the date as one centred unit: icon, then temperature.
   int icon = TEMP_SIZE * 13 / 10;
   int gap = TEMP_SIZE * 52 / 100;
   int temp_w = temperature_width();
   int x0 = (w - (icon + gap + temp_w)) / 2;
-  draw_weather_icon(ctx, x0 + icon / 2, Y(Y_WEATHER), icon);
-  draw_temperature(ctx, x0 + icon + gap + temp_w, Y(Y_WEATHER));
+  draw_weather_icon(ctx, x0 + icon / 2, Y(rows->weather), icon);
+  draw_temperature(ctx, x0 + icon + gap + temp_w, Y(rows->weather));
   #undef Y
 }
 
