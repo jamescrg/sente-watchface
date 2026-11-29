@@ -37,7 +37,10 @@
       "SUNSET",
       "SUNRISE_NEXT",
       "SUNSET_NEXT",
-      "SHOW_WEATHER"
+      "SHOW_WEATHER",
+      "ALERT_PHONE",
+      "ALERT_QUIET",
+      "ALERT_BATTERY"
     ],
     "resources": {
       "media": [

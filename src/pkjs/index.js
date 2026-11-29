@@ -23,6 +23,12 @@ function weatherEnabled() {
   return !(show === false || show === 0);
 }
 
+// An alert is shown unless it has been switched off.
+function alertEnabled(key) {
+  var on = settings()[key];
+  return !(on === false || on === 0) ? 1 : 0;
+}
+
 // WMO weather code -> icon index understood by the watch.
 // 0 clear, 1 partly cloudy, 2 cloudy, 3 fog, 4 rain, 5 snow, 6 thunder
 function iconFor(code) {
@@ -125,7 +131,12 @@ Pebble.addEventListener('showConfiguration', function () {
 Pebble.addEventListener('webviewclosed', function (e) {
   if (!e || !e.response) return;
   clay.getSettings(e.response);   // saves the choices on the phone
-  Pebble.sendAppMessage({ SHOW_WEATHER: weatherEnabled() ? 1 : 0 }, updateWeather, function () {
+  Pebble.sendAppMessage({
+    SHOW_WEATHER: weatherEnabled() ? 1 : 0,
+    ALERT_PHONE: alertEnabled('ALERT_PHONE'),
+    ALERT_QUIET: alertEnabled('ALERT_QUIET'),
+    ALERT_BATTERY: alertEnabled('ALERT_BATTERY')
+  }, updateWeather, function () {
     console.log('Settings could not be sent to the watch');
   });
 });

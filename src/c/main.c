@@ -41,7 +41,7 @@ static const Rows ROWS_WEATHER_ALERT = { 430, 215, 690, 860 };
 static const Rows ROWS_PLAIN         = { 560, 300, 0, 0 };     // weather switched off
 static const Rows ROWS_PLAIN_ALERT   = { 500, 260, 0, 830 };
 #else
-static const Rows ROWS_WEATHER       = { 465, 150, 816, 0 };
+static const Rows ROWS_WEATHER       = { 480, 165, 816, 0 };
 static const Rows ROWS_WEATHER_ALERT = { 358, 112, 650, 885 };
 static const Rows ROWS_PLAIN         = { 610, 322, 0, 0 };
 static const Rows ROWS_PLAIN_ALERT   = { 540, 250, 0, 885 };
@@ -81,7 +81,8 @@ typedef struct {
 #define COL_FOG    PBL_IF_COLOR_ELSE(GColorLightGray, GColorWhite)
 
 enum { COND_CLEAR, COND_PARTLY, COND_CLOUDY, COND_FOG, COND_RAIN, COND_SNOW, COND_THUNDER, COND_NONE };
-enum { PERSIST_TEMP = 1, PERSIST_COND, PERSIST_DAY, PERSIST_STAMP, PERSIST_SUN, PERSIST_SHOW_WEATHER };
+enum { PERSIST_TEMP = 1, PERSIST_COND, PERSIST_DAY, PERSIST_STAMP, PERSIST_SUN, PERSIST_SHOW_WEATHER,
+       PERSIST_ALERT_PHONE, PERSIST_ALERT_QUIET, PERSIST_ALERT_BATTERY };
 
 #define WEATHER_INTERVAL_MIN 30
 #define WEATHER_RETRY_MIN 5
@@ -104,6 +105,8 @@ static bool s_is_day = true;
 static int32_t s_sun[4];   // sunrise, sunset today; sunrise, sunset tomorrow (epoch seconds, 0 = unknown)
 static time_t s_weather_stamp;
 static bool s_show_weather = true;
+// Each alert can be switched off in settings.
+static bool s_alert_phone = true, s_alert_quiet = true, s_alert_battery = true;
 
 // ---------------------------------------------------------------- helpers --
 
@@ -260,12 +263,15 @@ static void draw_weather_icon(GContext *ctx, int cx, int cy, int s) {
 #define BOLT_UNIT (BIG ? 3 : 2)
 #define ALERT_GAP (BIG ? 14 : 10)
 
+static bool phone_alert(void) { return s_alert_phone && !s_connected; }
+static bool quiet_alert(void) { return s_alert_quiet && s_quiet; }
 static bool battery_alert(void) {
-  return s_battery.charge_percent < BATTERY_LOW || s_battery.is_charging || s_battery.is_plugged;
+  return s_alert_battery &&
+         (s_battery.charge_percent < BATTERY_LOW || s_battery.is_charging || s_battery.is_plugged);
 }
 
 static bool any_alert(void) {
-  return !s_connected || s_quiet || battery_alert();
+  return phone_alert() || quiet_alert() || battery_alert();
 }
 
 // Bluetooth rune, struck through: the phone is out of reach. Drawn from x; returns its width.
@@ -339,14 +345,14 @@ static int draw_battery(GContext *ctx, int x, int cy) {
 // Draws whichever alerts are active as one group centred on cx.
 static void draw_alerts(GContext *ctx, int cx, int cy) {
   int total = 0, count = 0;
-  if (!s_connected) { total += 2 * BT_ARM + 5; count++; }
-  if (s_quiet) { total += 2 * (BT_HALF - 1) + 3; count++; }
+  if (phone_alert()) { total += 2 * BT_ARM + 5; count++; }
+  if (quiet_alert()) { total += 2 * (BT_HALF - 1) + 3; count++; }
   if (battery_alert()) { total += battery_width(); count++; }
   if (!count) return;
   total += (count - 1) * ALERT_GAP;
   int x = cx - total / 2;
-  if (!s_connected) x += draw_no_phone(ctx, x, cy) + ALERT_GAP;
-  if (s_quiet) x += draw_quiet(ctx, x, cy) + ALERT_GAP;
+  if (phone_alert()) x += draw_no_phone(ctx, x, cy) + ALERT_GAP;
+  if (quiet_alert()) x += draw_quiet(ctx, x, cy) + ALERT_GAP;
   if (battery_alert()) draw_battery(ctx, x, cy);
 }
 
@@ -556,6 +562,13 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
     persist_write_bool(PERSIST_SHOW_WEATHER, s_show_weather);
     layer_mark_dirty(s_canvas);
   }
+  Tuple *phone = dict_find(iter, MESSAGE_KEY_ALERT_PHONE);
+  Tuple *quiet = dict_find(iter, MESSAGE_KEY_ALERT_QUIET);
+  Tuple *batt = dict_find(iter, MESSAGE_KEY_ALERT_BATTERY);
+  if (phone) persist_write_bool(PERSIST_ALERT_PHONE, s_alert_phone = phone->value->int32 != 0);
+  if (quiet) persist_write_bool(PERSIST_ALERT_QUIET, s_alert_quiet = quiet->value->int32 != 0);
+  if (batt) persist_write_bool(PERSIST_ALERT_BATTERY, s_alert_battery = batt->value->int32 != 0);
+  if (phone || quiet || batt) layer_mark_dirty(s_canvas);
   if (!temp || !cond) return;
   s_temp = temp->value->int32;
   s_cond = cond->value->int32;
@@ -615,6 +628,9 @@ static void window_unload(Window *window) {
 
 static void init(void) {
   if (persist_exists(PERSIST_SHOW_WEATHER)) s_show_weather = persist_read_bool(PERSIST_SHOW_WEATHER);
+  if (persist_exists(PERSIST_ALERT_PHONE)) s_alert_phone = persist_read_bool(PERSIST_ALERT_PHONE);
+  if (persist_exists(PERSIST_ALERT_QUIET)) s_alert_quiet = persist_read_bool(PERSIST_ALERT_QUIET);
+  if (persist_exists(PERSIST_ALERT_BATTERY)) s_alert_battery = persist_read_bool(PERSIST_ALERT_BATTERY);
   if (persist_exists(PERSIST_STAMP)) {
     s_temp = persist_read_int(PERSIST_TEMP);
     s_cond = persist_read_int(PERSIST_COND);

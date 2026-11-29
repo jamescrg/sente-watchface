@@ -17,5 +17,18 @@ module.exports = [
       }
     ]
   },
+  {
+    type: 'section',
+    items: [
+      { type: 'heading', defaultValue: 'Alerts' },
+      {
+        type: 'text',
+        defaultValue: 'Each alert appears along the bottom of the watchface only while it applies.'
+      },
+      { type: 'toggle', messageKey: 'ALERT_BATTERY', label: 'Battery low or charging', defaultValue: true },
+      { type: 'toggle', messageKey: 'ALERT_PHONE', label: 'Phone disconnected', defaultValue: true },
+      { type: 'toggle', messageKey: 'ALERT_QUIET', label: 'Quiet Time on', defaultValue: true }
+    ]
+  },
   { type: 'submit', defaultValue: 'Save' }
 ];
