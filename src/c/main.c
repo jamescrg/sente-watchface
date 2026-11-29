@@ -42,7 +42,7 @@ static const Rows ROWS_PLAIN         = { 560, 300, 0, 0 };     // weather switch
 static const Rows ROWS_PLAIN_ALERT   = { 500, 260, 0, 830 };
 #else
 static const Rows ROWS_WEATHER       = { 480, 165, 816, 0 };
-static const Rows ROWS_WEATHER_ALERT = { 358, 112, 650, 885 };
+static const Rows ROWS_WEATHER_ALERT = { 368, 108, 650, 885 };
 static const Rows ROWS_PLAIN         = { 610, 322, 0, 0 };
 static const Rows ROWS_PLAIN_ALERT   = { 540, 250, 0, 885 };
 #endif
