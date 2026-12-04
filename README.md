@@ -24,3 +24,7 @@ Named for *sente*, the initiative in the game of Go: the move that keeps you a s
 - Time and temperature: Fjalla One, SIL Open Font License (`resources/fonts/FjallaOne-OFL.txt`).
 - Date (Time 2 and Round 2): Barlow Condensed SemiBold, SIL Open Font License
   (`resources/fonts/BarlowCondensed-OFL.txt`).
+
+## Licence
+
+MIT; see `LICENSE`. The bundled fonts keep their own licences, noted above.
